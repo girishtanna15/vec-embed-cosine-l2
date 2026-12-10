@@ -1,0 +1,11 @@
+node_modules/
+db.sqlite*
+
+# From github.com/capire/incidents-app
+_out
+gen/
+@cds-models/
+default-*.json
+.cdsrc-private.json
+*.log
+.DS_Store

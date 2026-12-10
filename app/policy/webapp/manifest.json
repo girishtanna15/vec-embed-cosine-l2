@@ -1,0 +1,29 @@
+{
+  "_version": "1.60.0",
+  "sap.app": {
+    "id": "policy",
+    "type": "application",
+    "title": "Policy Agent",
+    "applicationVersion": { "version": "1.0.0" },
+    "dataSources": {
+      "policy": {
+        "uri": "/odata/v4/policy/",
+        "type": "OData",
+        "settings": { "odataVersion": "4.0" }
+      }
+    }
+  },
+  "sap.ui5": {
+    "rootView": { "viewName": "policy.Main", "type": "XML", "id": "main" },
+    "dependencies": {
+      "minUI5Version": "1.120.0",
+      "libs": { "sap.m": {}, "sap.ui.unified": {} }
+    },
+    "models": {
+      "": {
+        "dataSource": "policy",
+        "settings": { "operationMode": "Server", "autoExpandSelect": true }
+      }
+    }
+  }
+}

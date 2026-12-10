@@ -1,0 +1,104 @@
+<mvc:View controllerName="policy.Main" height="100%"
+  xmlns:mvc="sap.ui.core.mvc" xmlns="sap.m" xmlns:core="sap.ui.core" xmlns:u="sap.ui.unified">
+<App>
+  <Page id="page" title="Policy Agent" showFooter="{= ${ui>/tab} === 'ask' }">
+
+    <headerContent>
+      <u:FileUploader id="uploader" buttonOnly="true" buttonText="Upload policy"
+        icon="sap-icon://upload" fileType="pdf,txt,md" change=".onUpload"/>
+    </headerContent>
+
+    <IconTabBar selectedKey="{ui>/tab}" select=".onTabSelect" expandable="false" applyContentPadding="false">
+      <items>
+
+        <!-- 1. Ask the policy agent -->
+        <IconTabFilter key="ask" text="Ask" icon="sap-icon://discussion">
+          <List id="messages" items="{ui>/messages}" noDataText="Upload a policy, then ask a question.">
+            <CustomListItem>
+              <VBox class="sapUiSmallMargin">
+                <Title text="{ui>author}" level="H4"/>
+                <Text text="{ui>text}" renderWhitespace="true" class="sapUiTinyMarginTop"/>
+                <!-- How similar the question is to the passages (empty for your own messages) -->
+                <core:HTML content="{ui>chart}"/>
+              </VBox>
+            </CustomListItem>
+          </List>
+        </IconTabFilter>
+
+        <!-- 2. Documents → passages → similar passages (like "Similar Incidents" in the CAP video) -->
+        <IconTabFilter key="documents" text="Documents" icon="sap-icon://documents">
+          <Table id="documents" headerText="Documents" mode="SingleSelectMaster"
+            selectionChange=".onDocumentSelect" noDataText="No documents yet"
+            items="{ path: '/Documents', parameters: { $orderby: 'createdAt desc' } }">
+            <columns>
+              <Column><Text text="File"/></Column>
+              <Column><Text text="Uploaded"/></Column>
+              <Column width="4rem"/>
+            </columns>
+            <ColumnListItem>
+              <Text text="{fileName}"/>
+              <Text text="{createdAt}"/>
+              <Button icon="sap-icon://delete" type="Transparent" tooltip="Delete" press=".onDelete"/>
+            </ColumnListItem>
+          </Table>
+
+          <Table id="passages" headerText="Passages" mode="SingleSelectMaster" class="sapUiSmallMarginTop"
+            selectionChange=".onPassageSelect" noDataText="Select a document"
+            items="{ path: 'chunks', parameters: { $orderby: 'page', $$ownRequest: true } }">
+            <columns>
+              <Column width="4rem"><Text text="Page"/></Column>
+              <Column><Text text="Text"/></Column>
+            </columns>
+            <ColumnListItem>
+              <Text text="{page}"/>
+              <Text text="{text}" maxLines="3"/>
+            </ColumnListItem>
+          </Table>
+
+          <Table id="similar" headerText="Similar passages" class="sapUiSmallMarginTop"
+            noDataText="Select a passage" items="{ path: 'similar', length: 3, parameters: { $$ownRequest: true } }">
+            <columns>
+              <Column width="14rem"><Text text="Document"/></Column>
+              <Column><Text text="Text"/></Column>
+              <Column width="9rem" hAlign="End"><Text text="Cosine similarity"/></Column>
+              <Column width="7rem" hAlign="End"><Text text="L2 distance"/></Column>
+            </columns>
+            <ColumnListItem>
+              <Text text="{fileName}"/>
+              <Text text="{text}" maxLines="3"/>
+              <Text text="{ path: 'score', targetType: 'any', formatter: '.formatScore' }"/>
+              <Text text="{ path: 'distance', targetType: 'any', formatter: '.formatScore' }"/>
+            </ColumnListItem>
+          </Table>
+        </IconTabFilter>
+
+        <!-- 3. Embedding clusters (PCA chart from the CAP video) -->
+        <IconTabFilter key="clusters" text="Clusters" icon="sap-icon://scatter-chart">
+          <VBox class="sapUiSmallMargin">
+            <Text text="Each dot is a passage. Passages with similar meaning are close together. Hover a dot to read it."/>
+            <core:HTML id="chart" content="&lt;div&gt;&lt;/div&gt;"/>
+          </VBox>
+        </IconTabFilter>
+
+      </items>
+    </IconTabBar>
+
+    <footer>
+      <OverflowToolbar>
+        <Input value="{ui>/question}" placeholder="Ask about your policies..." submit=".onAsk">
+          <layoutData><OverflowToolbarLayoutData shrinkable="true" minWidth="10rem" priority="NeverOverflow"/></layoutData>
+        </Input>
+
+        <!-- Similarity method selector -->
+        <Select selectedKey="{ui>/method}" width="18rem" showSecondaryValues="true">
+          <core:ListItem key="cosine" text="Cosine similarity" additionalText="direction of meaning"/>
+          <core:ListItem key="l2" text="L2 distance" additionalText="distance of vectors"/>
+        </Select>
+
+        <Button text="Ask" type="Emphasized" press=".onAsk"/>
+      </OverflowToolbar>
+    </footer>
+
+  </Page>
+</App>
+</mvc:View>

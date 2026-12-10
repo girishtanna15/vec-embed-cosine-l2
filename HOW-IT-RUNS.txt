@@ -1,0 +1,101 @@
+HOW THE POLICY AGENT RUNS
+=========================
+
+The code runs in this order. "file:line" tells you where to look.
+
+
+1. START: npm start
+-------------------
+package.json:7               npm start runs "cds watch"
+package.json:23-32           CAP opens the database file db.sqlite
+db/schema.cds                CAP reads the data model (Documents, Chunks, embeddings)
+srv/policy-service.cds       CAP creates the API  /odata/v4/policy
+srv/analytics-service.cds    CAP creates the API  /odata/v4/analytics
+srv/policy-service.js        CAP loads your code for the policy API
+srv/analytics-service.js     CAP loads your code for the charts API
+(@cap-js/ai)                 loads the AI model from ~/.cds/models (downloads it the first time)
+                             The server now listens on http://localhost:4004
+
+
+2. OPEN THE PAGE
+----------------
+app/policy/webapp/index.html:8-15     loads SAPUI5 from SAP's servers
+app/policy/webapp/index.html:18-19    starts the app "policy"
+app/policy/webapp/Component.js        the app reads manifest.json
+app/policy/webapp/manifest.json:8-14  data comes from /odata/v4/policy/
+app/policy/webapp/manifest.json:17    first screen = Main.view.xml
+app/policy/webapp/Main.view.xml       draws the screen: Upload button, 3 tabs, question bar
+Main.controller.js:35                 sets up the screen state (question, method, messages)
+
+
+3. UPLOAD A FILE
+----------------
+Main.view.xml:7-8           you click "Upload policy"
+Main.controller.js:44       onUpload starts
+Main.controller.js:54       1) POST /Documents          -> CAP creates the row by itself (no code)
+Main.controller.js:55       2) PUT  /Documents(ID)/content -> CAP stores the file by itself (no code)
+Main.controller.js:56       3) POST /processDocument     -> goes to the server:
+
+  srv/policy-service.js:26      processDocument starts
+  srv/policy-service.js:28      load the file from the database
+  srv/policy-service.js:33      PDF -> readPdf (line 85) gives text per page
+  srv/policy-service.js:37      removeRepeatedLines (line 93) drops headers/footers
+  srv/policy-service.js:38-39   splitIntoChunks (line 118) cuts each page into chunks
+  srv/policy-service.js:40      header text kept once as "Document info: ..."
+  srv/policy-service.js:44      delete older copies of the same file
+  srv/policy-service.js:46      INSERT the chunks
+  db/schema.cds:30              the DATABASE computes each chunk's embedding (384 numbers)
+                                while saving. No JavaScript needed.
+
+Main.controller.js:57       shows "file added (N passages)"
+
+
+4. ASK A QUESTION
+-----------------
+Main.view.xml:88            you type a question
+Main.view.xml:93-96         you pick Cosine or L2
+Main.view.xml:98            you click Ask
+Main.controller.js:70       onAsk starts
+Main.controller.js:83-86    two calls at the same time:
+
+  A) the answer:  GET /odata/v4/policy/searchChunks(question, method)
+     srv/policy-service.js:51      searchChunks starts
+     srv/policy-service.js:53      empty question -> error
+     srv/policy-service.js:55-60   L2: question -> embedding, distance to every chunk,
+                                   smallest first, best 3, drop those above cutoff
+     srv/policy-service.js:61-65   Cosine: same, highest first, drop those below cutoff
+     srv/settings.js:8-9           the cutoff (0.3 cosine = 1.18 L2)
+     srv/policy-service.js:70-77   nothing found -> simple word search
+
+  B) the charts:  GET /odata/v4/analytics/compareQuestion(question)
+     srv/analytics-service.js:79      compareQuestion starts
+     srv/analytics-service.js:83-89   cosine + L2 of the question to EVERY chunk
+     srv/analytics-service.js:92-93   pca2d (line 5) squeezes 384 numbers to x,y
+                                      and places the question on the same map
+
+Main.controller.js:87-91    writes the answer text (file, page, score)
+Main.controller.js:92       charts.js draws the bar chart (line 22) and map (line 67)
+Main.controller.js:93-94    adds the answer to the chat
+
+
+5. DOCUMENTS TAB
+----------------
+Main.view.xml:30-43         documents list  -> GET /Documents (CAP, no code)
+Main.controller.js:114      click a document -> its passages (Main.view.xml:47)
+Main.controller.js:119      click a passage  -> GET .../similar?$top=3
+  srv/policy-service.js:21-23   sort best first
+  db/schema.cds:36-46           view SimilarChunks: this passage vs every other passage
+
+
+6. CLUSTERS TAB
+---------------
+Main.controller.js:141      tab opened
+Main.controller.js:149      GET /odata/v4/analytics/getEmbeddingProjection()
+  srv/analytics-service.js:59-75   all chunks -> pca2d -> x,y for each
+Main.controller.js:154      charts.js:113 draws the dots, one color per document
+
+
+IN ONE LINE
+-----------
+Upload:  file -> text -> chunks -> database adds embeddings
+Ask:     question -> embedding -> compare with every chunk -> best 3 -> answer + charts

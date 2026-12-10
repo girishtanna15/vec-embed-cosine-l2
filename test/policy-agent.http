@@ -1,0 +1,63 @@
+@host = http://localhost:4004
+
+#####
+#
+# Policy agent: example requests (same idea as test/embeddings.http in github.com/capire/incidents-app)
+# Run them with the "REST Client" extension for VS Code while `npm start` is running.
+# Note: these use your real database. Request 2 uploads an example policy, request 9 deletes it again.
+#
+
+### 1. List the uploaded documents
+GET {{host}}/odata/v4/policy/Documents?$select=fileName,createdAt
+
+
+### 2. Upload an example policy: create the entry ...
+# @name create
+POST {{host}}/odata/v4/policy/Documents
+Content-Type: application/json
+
+{ "fileName": "example-remote-work-policy.txt", "mediaType": "text/plain" }
+
+### ... upload the file content ...
+PUT {{host}}/odata/v4/policy/Documents({{create.response.body.$.ID}})/content
+Content-Type: text/plain
+
+Remote work. Employees may work from home up to three days per week. Agree on your home office days with your manager.
+
+Equipment. The company provides a laptop and a monitor for home office. Other equipment is not reimbursed.
+
+### ... and split it into passages (returns the number of passages)
+POST {{host}}/odata/v4/policy/processDocument
+Content-Type: application/json
+
+{ "ID": "{{create.response.body.$.ID}}" }
+
+
+### 3. Ask the agent with cosine similarity (higher score = closer)
+GET {{host}}/odata/v4/policy/searchChunks(question='How%20many%20days%20can%20I%20work%20from%20home%3F',method='cosine')
+
+### 4. Same question with L2 distance (lower score = closer)
+GET {{host}}/odata/v4/policy/searchChunks(question='How%20many%20days%20can%20I%20work%20from%20home%3F',method='l2')
+
+### 5. Unrelated question: expect an empty answer
+GET {{host}}/odata/v4/policy/searchChunks(question='Who%20won%20the%20football%20championship%3F',method='cosine')
+
+
+### 6. The data behind the charts: the question compared with every passage
+GET {{host}}/odata/v4/analytics/compareQuestion(question='How%20many%20days%20can%20I%20work%20from%20home%3F')
+
+
+### 7. Similar passages (like "Similar Incidents" in the CAP video): pick a passage ...
+# @name passage
+GET {{host}}/odata/v4/policy/Chunks?$top=1&$filter=document_ID%20eq%20{{create.response.body.$.ID}}
+
+### ... and get its 3 most similar passages
+GET {{host}}/odata/v4/policy/Chunks({{passage.response.body.$.value[0].ID}})/similar?$top=3
+
+
+### 8. Every passage as a point on the cluster chart (PCA)
+GET {{host}}/odata/v4/analytics/getEmbeddingProjection()
+
+
+### 9. Delete the example policy again (its passages are deleted with it)
+DELETE {{host}}/odata/v4/policy/Documents({{create.response.body.$.ID}})
