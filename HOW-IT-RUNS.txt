@@ -4,7 +4,7 @@ HOW THE POLICY AGENT RUNS
 The code runs in this order. "file:line" tells you where to look.
 
 
-1. START: npm start
+1. START: npm startt
 -------------------
 package.json:7               npm start runs "cds watch"
 package.json:23-32           CAP opens the database file db.sqlite
